@@ -60,6 +60,8 @@ export enum WebhookEventType {
   ENVELOPE_DELETED = 'envelope.deleted',
   ENVELOPE_RECIPIENT_SIGNED = 'envelope.recipient.signed',
   ENVELOPE_RECIPIENT_ACTIVATED = 'envelope.recipient.activated',
+  /** A recipient who had not signed was replaced with another recipient on a document. */
+  ENVELOPE_RECIPIENT_CHANGED = 'envelope.recipient.changed',
   ENVELOPE_DOCUMENT_COMPLETED = 'envelope.document.completed',
   /** A recipient completed the enrolment of a stored signature (automatic signing). */
   RECIPIENT_SIGNATURE_ENROLLED = 'recipient.signature.enrolled',

@@ -520,6 +520,93 @@ test('createEmbedLink posts the embed link request and returns the url and expir
   });
 });
 
+test('changeEnvelopeRecipient posts the recipient ids to the change recipient endpoint and returns the envelope response', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id: 'env_123',
+        status: 'in_progress',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        documents: [
+          {
+            sourceDocumentId: 'doc_123',
+            name: 'Agreement',
+            status: 'pending',
+            recipients: [
+              {
+                recipientId: 'rec_new',
+                email: 'maria@example.com',
+                role: 'signer',
+                status: 'pending',
+              },
+            ],
+          },
+        ],
+      }),
+    },
+    async (getRequest) => {
+      const response = await client.changeEnvelopeRecipient({
+        id: 'env_123',
+        recipientId: 'rec_old',
+        documentIds: ['doc_123'],
+        newRecipientId: 'rec_new',
+      });
+
+      capturedRequest = getRequest();
+      assert.equal(response.id, 'env_123');
+      assert.equal(response.status, 'in_progress');
+      assert.equal(response.documents[0].recipients[0].recipientId, 'rec_new');
+    }
+  );
+
+  const requestBody = JSON.parse(capturedRequest.writtenBody());
+  assert.equal(capturedRequest.options.method, 'POST');
+  assert.equal(capturedRequest.options.path, '/envelope/env_123/change-recipient');
+  assert.deepEqual(requestBody, {
+    recipientId: 'rec_old',
+    documentIds: ['doc_123'],
+    newRecipientId: 'rec_new',
+  });
+});
+
+test('changeEnvelopeRecipient leaves documentIds out of the body when it is not given', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id: 'env_123',
+        status: 'created',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        documents: [],
+      }),
+    },
+    async (getRequest) => {
+      await client.changeEnvelopeRecipient({
+        id: 'env_123',
+        recipientId: 'rec_old',
+        newRecipientId: 'rec_new',
+      });
+
+      capturedRequest = getRequest();
+    }
+  );
+
+  const requestBody = JSON.parse(capturedRequest.writtenBody());
+  assert.equal(capturedRequest.options.path, '/envelope/env_123/change-recipient');
+  assert.deepEqual(requestBody, { recipientId: 'rec_old', newRecipientId: 'rec_new' });
+});
+
+test('WebhookEventType exposes the envelope recipient changed event', () => {
+  assert.equal(PdfGate.WebhookEventType.ENVELOPE_RECIPIENT_CHANGED, 'envelope.recipient.changed');
+});
+
 test('createRecipient posts the recipient to the recipient endpoint and returns the typed response', async () => {
   const client = new PdfGate('test_api_key');
   let capturedRequest = null;
