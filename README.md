@@ -124,6 +124,7 @@ Envelope methods return `PdfGateEnvelope` objects:
 - `sendEnvelope`
 - `getEnvelope`
 - `voidEnvelope`
+- `changeEnvelopeRecipient`
 
 `deleteEnvelope` returns `void`.
 
@@ -496,6 +497,30 @@ The envelope must be in `in_progress` status and the link expires after 10 minut
 
 ---
 
+### Change an envelope recipient
+
+Replace a recipient who has not signed with another recipient, on an envelope in `created` or `in_progress` status. A recipient who has signed a document cannot be changed on that document. The new recipient is an existing recipient and must be different from the one being replaced, so create a new person with `createRecipient` first. The new recipient keeps the role, fields and signing order of the previous one.
+
+```ts
+const newRecipient = await client.createRecipient({
+  email: 'john@example.com',
+  name: 'John Jones',
+});
+
+const envelope = await client.changeEnvelopeRecipient({
+  id: 'ENVELOPE_ID',
+  recipientId: 'RECIPIENT_ID', // the recipient to replace
+  newRecipientId: newRecipient.id,
+  documentIds: ['DOCUMENT_ID'], // optional
+});
+
+console.log(envelope.documents[0].recipients[0].recipientId);
+```
+
+Without `documentIds` the change applies to every document of the envelope that the recipient has not signed. The change applies to all of the documents or to none. An embedded recipient stays embedded, and embed links created before the change stop working, so always create a new link with `createEmbedLink` and the `recipientId` of the new recipient. Each changed document triggers the `envelope.recipient.changed` webhook event with `sourceDocumentId`, `newRecipientId` and `previousRecipientId`.
+
+---
+
 ### Manage recipients
 
 Store recipients in your account and reference them by `recipientId` when creating envelopes, as an alternative to passing `email` and `name` inline. Emails are not unique; every `createRecipient` call creates a new recipient, so list existing recipients first when reuse is intended.
@@ -601,7 +626,7 @@ console.log(fetched.status);
 await client.deleteWebhook({ id: webhook.id });
 ```
 
-The subscribable events are exposed via the `WebhookEventType` enum: `ENVELOPE_SENT`, `ENVELOPE_COMPLETED`, `ENVELOPE_EXPIRED`, `ENVELOPE_VOIDED`, `ENVELOPE_DELETED`, `ENVELOPE_RECIPIENT_SIGNED`, `ENVELOPE_RECIPIENT_ACTIVATED`, `ENVELOPE_DOCUMENT_COMPLETED`, `RECIPIENT_SIGNATURE_ENROLLED` and `RECIPIENT_SIGNATURE_REVOKED`. The webhook URL must be publicly accessible (localhost is not supported).
+The subscribable events are exposed via the `WebhookEventType` enum: `ENVELOPE_SENT`, `ENVELOPE_COMPLETED`, `ENVELOPE_EXPIRED`, `ENVELOPE_VOIDED`, `ENVELOPE_DELETED`, `ENVELOPE_RECIPIENT_SIGNED`, `ENVELOPE_RECIPIENT_ACTIVATED`, `ENVELOPE_RECIPIENT_CHANGED`, `ENVELOPE_DOCUMENT_COMPLETED`, `RECIPIENT_SIGNATURE_ENROLLED` and `RECIPIENT_SIGNATURE_REVOKED`. The webhook URL must be publicly accessible (localhost is not supported).
 
 ---
 

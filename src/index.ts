@@ -14,6 +14,8 @@ import { verifySignature } from './webhooks/verifySignature.js';
 import {
   AddFormFieldsRequest,
   AddFormFieldsResponse,
+  ChangeEnvelopeRecipientParams,
+  ChangeEnvelopeRecipientResponse,
   CompressPdfRequest,
   CompressPdfResponse,
   CreateEmbedLinkParams,
@@ -64,6 +66,8 @@ import { EmbedLinkResponse, PdfGateRecipient, WebhookResponse } from './types/in
 export type {
   AddFormFieldsRequest,
   AddFormFieldsResponse,
+  ChangeEnvelopeRecipientParams,
+  ChangeEnvelopeRecipientResponse,
   CreateEmbedLinkParams,
   CreateEmbedLinkResponse,
   CreateEnvelopeParams,
@@ -527,6 +531,40 @@ export default class PdfGate {
   async createEmbedLink(params: CreateEmbedLinkParams): Promise<CreateEmbedLinkResponse> {
     const { id, ...body } = params;
     return this.api.post<EmbedLinkResponse>(`/envelope/${id}/embed-link`, body);
+  }
+
+  /**
+   * Replace an envelope recipient who has not signed with another recipient.
+   *
+   * **Endpoint:** `POST /envelope/{id}/change-recipient`
+   *
+   * The envelope must be in `created` or `in_progress` status. A recipient
+   * who has signed a document cannot be changed on that document. The new
+   * recipient is an existing recipient and must be different from
+   * `recipientId`; create a new person with {@link createRecipient} first.
+   * The new recipient keeps the role, fields and signing order of the
+   * previous one. Without `documentIds` the change applies to every document
+   * of the envelope that the recipient has not signed; the change applies to
+   * all of the documents or to none.
+   *
+   * An embedded recipient stays embedded. Embed links created before the
+   * change stop working, so always create a new one with
+   * {@link createEmbedLink} and the `recipientId` of the new recipient. Each
+   * changed document triggers the `envelope.recipient.changed` webhook event.
+   *
+   * @see https://pdfgate.com/documentation
+   *
+   * @param params.id - The envelope ID.
+   * @param params.recipientId - ID of the recipient to replace.
+   * @param params.documentIds - Optional `sourceDocumentId` of each document to change.
+   * @param params.newRecipientId - ID of the recipient who takes the place.
+   * @returns The updated `PdfGateEnvelope`.
+   */
+  async changeEnvelopeRecipient(
+    params: ChangeEnvelopeRecipientParams
+  ): Promise<ChangeEnvelopeRecipientResponse> {
+    const { id, ...body } = params;
+    return this.api.post<PdfGateEnvelope>(`/envelope/${id}/change-recipient`, body);
   }
 
   /**

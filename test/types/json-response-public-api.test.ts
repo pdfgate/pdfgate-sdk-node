@@ -91,6 +91,19 @@ const createEmbedLinkPromise: Promise<EmbedLinkResponse> = client.createEmbedLin
   recipientId: 'rec_1',
   returnUrl: 'https://example.com/done',
 });
+const changeEnvelopeRecipientPromise: Promise<PdfGateEnvelope> = client.changeEnvelopeRecipient({
+  id: 'env_1',
+  recipientId: 'rec_1',
+  newRecipientId: 'rec_2',
+});
+const changeEnvelopeRecipientOnDocumentsPromise: Promise<PdfGateEnvelope> =
+  client.changeEnvelopeRecipient({
+    id: 'env_1',
+    recipientId: 'rec_1',
+    documentIds: ['doc_1'],
+    newRecipientId: 'rec_2',
+  });
+const recipientChangedEventType: WebhookEventType = WebhookEventType.ENVELOPE_RECIPIENT_CHANGED;
 const createRecipientPromise: Promise<PdfGateRecipient> = client.createRecipient({
   email: 'anna@example.com',
   name: 'Anna Smith',
@@ -137,6 +150,9 @@ void getWebhookPromise;
 void deleteWebhookPromise;
 void embeddedEnvelopePromise;
 void createEmbedLinkPromise;
+void changeEnvelopeRecipientPromise;
+void changeEnvelopeRecipientOnDocumentsPromise;
+void recipientChangedEventType;
 void createRecipientPromise;
 void listRecipientsPromise;
 void deleteRecipientPromise;

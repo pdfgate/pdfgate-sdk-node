@@ -273,6 +273,22 @@ export type CreateEmbedLinkParams = {
 
 export type CreateEmbedLinkResponse = EmbedLinkResponse;
 
+export type ChangeEnvelopeRecipientParams = {
+  /** The envelope ID. The envelope must be in `created` or `in_progress` status. */
+  id: string;
+  /** ID of the recipient to replace, as returned in the envelope's recipients. */
+  recipientId: string;
+  /**
+   * The `sourceDocumentId` of each envelope document to change the recipient on.
+   * When omitted, every document the recipient has not signed is changed.
+   */
+  documentIds?: string[];
+  /** ID of the recipient who takes the place. Must be different from `recipientId`. */
+  newRecipientId: string;
+};
+
+export type ChangeEnvelopeRecipientResponse = PdfGateEnvelope;
+
 export type CreateRecipientParams = {
   /** Recipient email. Stored lowercased and cannot be changed later. */
   email: string;
