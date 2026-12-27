@@ -18,12 +18,16 @@ import {
   ChangeEnvelopeRecipientResponse,
   CompressPdfRequest,
   CompressPdfResponse,
+  CreateBrandingParams,
+  CreateBrandingResponse,
   CreateEmbedLinkParams,
   CreateEmbedLinkResponse,
   CreateRecipientParams,
   CreateRecipientResponse,
   CreateWebhookRequest,
   CreateWebhookResponse,
+  DeleteBrandingParams,
+  DeleteBrandingResponse,
   DeleteDocumentRequest,
   DeleteDocumentResponse,
   DeleteWebhookParams,
@@ -32,6 +36,8 @@ import {
   FlattenPdfRequest,
   FlattenPdfResponse,
   GeneratePdfResponse,
+  GetBrandingParams,
+  GetBrandingResponse,
   GetEnvelopeParams,
   GetEnvelopeResponse,
   VoidEnvelopeParams,
@@ -42,12 +48,15 @@ import {
   GetRecipientResponse,
   GetWebhookParams,
   GetWebhookResponse,
+  ListBrandingsResponse,
   ListRecipientsParams,
   ListRecipientsResponse,
   ProtectPdfRequest,
   ProtectPdfResponse,
   SendEnvelopeParams,
   SendEnvelopeResponse,
+  UpdateBrandingParams,
+  UpdateBrandingResponse,
   UpdateRecipientParams,
   UpdateRecipientResponse,
   DeleteRecipientParams,
@@ -61,13 +70,20 @@ import {
   WatermarkPdfRequest,
   WatermarkPdfResponse,
 } from './types/types.js';
-import { EmbedLinkResponse, PdfGateRecipient, WebhookResponse } from './types/interfaces.js';
+import {
+  EmbedLinkResponse,
+  PdfGateBranding,
+  PdfGateRecipient,
+  WebhookResponse,
+} from './types/interfaces.js';
 
 export type {
   AddFormFieldsRequest,
   AddFormFieldsResponse,
   ChangeEnvelopeRecipientParams,
   ChangeEnvelopeRecipientResponse,
+  CreateBrandingParams,
+  CreateBrandingResponse,
   CreateEmbedLinkParams,
   CreateEmbedLinkResponse,
   CreateEnvelopeParams,
@@ -76,15 +92,20 @@ export type {
   CreateRecipientResponse,
   CreateWebhookRequest,
   CreateWebhookResponse,
+  DeleteBrandingParams,
+  DeleteBrandingResponse,
   DeleteDocumentRequest,
   DeleteDocumentResponse,
   DeleteWebhookParams,
   DeleteWebhookResponse,
   EnvelopeDocument,
   EnvelopeRecipient,
+  EnvelopeViewer,
   FieldOverride,
   FlattenPdfRequest,
   FlattenPdfResponse,
+  GetBrandingParams,
+  GetBrandingResponse,
   GetEnvelopeParams,
   GetEnvelopeResponse,
   GetRecipientParams,
@@ -95,11 +116,14 @@ export type {
   DeleteEnvelopeResponse,
   GetWebhookParams,
   GetWebhookResponse,
+  ListBrandingsResponse,
   ListRecipientsParams,
   ListRecipientsResponse,
   ManualField,
   SendEnvelopeParams,
   SendEnvelopeResponse,
+  UpdateBrandingParams,
+  UpdateBrandingResponse,
   UpdateRecipientParams,
   UpdateRecipientResponse,
   DeleteRecipientParams,
@@ -111,12 +135,14 @@ export type {
 } from './types/types.js';
 
 export type {
+  PdfGateBranding,
   PdfGateEnvelope,
   PdfGateRecipient,
   RecipientStoredSignature,
   EmbedLinkResponse,
   EnvelopeDocumentResponse,
   EnvelopeRecipientResponse,
+  EnvelopeViewerResponse,
   EnvelopeFieldResponse,
   WebhookResponse,
   WebhookEvent,
@@ -414,6 +440,15 @@ export default class PdfGate {
    * inside your application via {@link createEmbedLink} and receive no emails.
    * Use `signingOrder` to make recipients sign in sequence.
    *
+   * Optional:
+   * - `brandingId` shows your own logo and colour in the signing emails, on
+   *   the signing page and in the audit log. Omitted, the default branding of
+   *   the account is used; `null` uses no branding.
+   * - `requestSubject` and `requestNote` set the subject and the message of
+   *   the signature request email, on the envelope for every recipient or on
+   *   a recipient for that recipient only.
+   * - `viewers` receive the signed documents by email without signing.
+   *
    * The SDK forwards the payload as-is, preserving the API's camelCase wire format,
    * and returns the envelope JSON response.
    *
@@ -423,7 +458,9 @@ export default class PdfGate {
    * @returns A `PdfGateEnvelope`.
    */
   async createEnvelope(params: CreateEnvelopeParams): Promise<CreateEnvelopeResponse> {
-    return this.api.post<PdfGateEnvelope>('/envelope', params);
+    return this.api.post<PdfGateEnvelope>('/envelope', params, undefined, undefined, [
+      'brandingId',
+    ]);
   }
 
   /**
@@ -565,6 +602,113 @@ export default class PdfGate {
   ): Promise<ChangeEnvelopeRecipientResponse> {
     const { id, ...body } = params;
     return this.api.post<PdfGateEnvelope>(`/envelope/${id}/change-recipient`, body);
+  }
+
+  /**
+   * Create a branding from a logo and an optional colour.
+   *
+   * **Endpoint:** `POST /branding`
+   *
+   * An envelope with a branding shows the logo and the colour in its signing
+   * emails, on its signing page and in its audit log, in place of the PDFGate
+   * ones. Pass the returned `id` as `brandingId` to {@link createEnvelope}, or
+   * mark the branding as the default so that every envelope created without
+   * a `brandingId` uses it. The request is sent as multipart/form-data.
+   *
+   * @see https://pdfgate.com/documentation
+   *
+   * @param params.name - Name of the branding, up to 100 characters.
+   * @param params.logo - The logo as a PNG or JPG file of 200 KB or less.
+   * @param params.primaryColor - Optional colour of the buttons and links, as a hex value.
+   * @param params.isDefault - Optional. Makes this the default branding of the account.
+   * @param params.metadata - Optional custom key/value metadata.
+   * @returns The created `PdfGateBranding`.
+   */
+  async createBranding(params: CreateBrandingParams): Promise<CreateBrandingResponse> {
+    return this.api.post<PdfGateBranding>('/branding', params, 'multipart/form-data');
+  }
+
+  /**
+   * List the brandings of your account, newest first.
+   *
+   * **Endpoint:** `GET /brandings`
+   *
+   * @see https://pdfgate.com/documentation
+   *
+   * @returns An object with the `brandings` of the account.
+   */
+  listBrandings(): Promise<ListBrandingsResponse> {
+    return this.api.get<ListBrandingsResponse>('/brandings');
+  }
+
+  /**
+   * Retrieve a branding by ID.
+   *
+   * **Endpoint:** `GET /branding/{id}`
+   *
+   * @see https://pdfgate.com/documentation
+   *
+   * @param params.id - The branding ID.
+   * @returns The `PdfGateBranding`.
+   */
+  getBranding(params: GetBrandingParams): Promise<GetBrandingResponse> {
+    return this.api.get<PdfGateBranding>(`/branding/${params.id}`);
+  }
+
+  /**
+   * Update a branding. Only the fields you pass change.
+   *
+   * **Endpoint:** `PATCH /branding/{id}`
+   *
+   * The update applies to every envelope that uses the branding, including
+   * envelopes that were already sent. With a `logo` the request is sent as
+   * multipart/form-data, otherwise as JSON. The address of a replaced logo
+   * keeps working. The ending of `logoUrl` follows the file type, so it
+   * changes when a PNG is replaced with a JPG. The new image can take up to
+   * 10 minutes to appear because logos are cached.
+   *
+   * @see https://pdfgate.com/documentation
+   *
+   * @param params.id - The branding ID.
+   * @param params.name - New name of the branding.
+   * @param params.logo - New logo as a PNG or JPG file.
+   * @param params.primaryColor - New colour as a hex value, or `null` to remove it.
+   * @param params.isDefault - `true` makes this the default branding, `false` removes the mark.
+   * @param params.metadata - Replacement custom key/value metadata.
+   * @returns The updated `PdfGateBranding`.
+   */
+  async updateBranding(params: UpdateBrandingParams): Promise<UpdateBrandingResponse> {
+    const { id, ...body } = params;
+    if (body.logo) {
+      // a form has no null: an empty value removes the colour
+      const form = body.primaryColor === null ? { ...body, primaryColor: '' } : body;
+      return this.api.patch<PdfGateBranding>(
+        `/branding/${id}`,
+        form,
+        undefined,
+        'multipart/form-data'
+      );
+    }
+    return this.api.patch<PdfGateBranding>(`/branding/${id}`, body, undefined, undefined, [
+      'primaryColor',
+    ]);
+  }
+
+  /**
+   * Delete a branding.
+   *
+   * **Endpoint:** `DELETE /branding/{id}`
+   *
+   * Envelopes that use it, including envelopes that were already sent, show
+   * the PDFGate logo and colours from then on. When the default branding is
+   * deleted, the account has no default until another one is marked.
+   *
+   * @see https://pdfgate.com/documentation
+   *
+   * @param params.id - The branding ID.
+   */
+  async deleteBranding(params: DeleteBrandingParams): Promise<DeleteBrandingResponse> {
+    await this.api.delete<void>(`/branding/${params.id}`);
   }
 
   /**

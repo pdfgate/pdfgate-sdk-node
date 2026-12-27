@@ -132,6 +132,8 @@ Envelope methods return `PdfGateEnvelope` objects:
 
 Recipient methods (`createRecipient`, `getRecipient`, `updateRecipient`) return a `PdfGateRecipient` object; `listRecipients` returns an object with a `recipients` array.
 
+Branding methods (`createBranding`, `getBranding`, `updateBranding`) return a `PdfGateBranding` object; `listBrandings` returns an object with a `brandings` array and `deleteBranding` returns `void`.
+
 Webhook management methods (`createWebhook`, `getWebhook`) return a `WebhookResponse` object; `deleteWebhook` returns `void`.
 
 ```ts
@@ -409,6 +411,42 @@ Envelope expiration is optional:
 
 ---
 
+### Set the email subject and message, and add viewers
+
+The signature request email can carry your own subject and message. Set `requestSubject` and `requestNote` on the envelope for every recipient, or on a recipient for that recipient only. A value on a recipient overrides the envelope's value and the default subject or text. The reminder emails use the same subject with `Reminder:` in front, and the same message.
+
+```ts
+const envelope = await client.createEnvelope({
+  requesterName: 'John Doe',
+  requestSubject: 'Please sign {{documentName}}',
+  requestNote: 'Hi {{recipientName}},\n{{requesterName}} asks you to sign before Friday.',
+  viewers: [{ email: 'legal@example.com', name: 'Legal Team' }],
+  documents: [
+    {
+      sourceDocumentId: 'DOCUMENT_ID',
+      name: 'Employment Agreement',
+      recipients: [
+        { email: 'anna@example.com', name: 'Anna Smith' },
+        {
+          email: 'mark@example.com',
+          name: 'Mark Jones',
+          requestSubject: 'Your countersignature is needed',
+          requestNote: 'Mark, please countersign after Anna.',
+        },
+      ],
+    },
+  ],
+});
+
+console.log(envelope.viewers);
+```
+
+- `requestSubject` is one line of up to 200 characters. `requestNote` is plain text of up to 2,000 characters and keeps its line breaks.
+- The placeholders `{{documentName}}`, `{{recipientName}}` and `{{requesterName}}` are replaced with the real values when the email is sent. Any other placeholder is refused.
+- `viewers` are up to 10 people who do not sign. Each viewer gets an email when a document of the envelope is completed, with a link to the signed documents and their audit logs. A viewer cannot be a recipient of the envelope, and viewers cannot be changed after the envelope is created. The link is returned as `previewLink` on each viewer once a document is completed.
+
+---
+
 ### Send an envelope
 
 ```ts
@@ -518,6 +556,53 @@ console.log(envelope.documents[0].recipients[0].recipientId);
 ```
 
 Without `documentIds` the change applies to every document of the envelope that the recipient has not signed. The change applies to all of the documents or to none. An embedded recipient stays embedded, and embed links created before the change stop working, so always create a new link with `createEmbedLink` and the `recipientId` of the new recipient. Each changed document triggers the `envelope.recipient.changed` webhook event with `sourceDocumentId`, `newRecipientId` and `previousRecipientId`.
+
+---
+
+### Branding
+
+A branding is a logo and an optional colour. An envelope with a branding shows them in its signing emails, on its signing page and in its audit log, in place of the PDFGate logo and colours.
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+const branding = await client.createBranding({
+  name: 'Acme Corp',
+  logo: { name: 'logo.png', data: await readFile('logo.png') },
+  primaryColor: '#0055d4', // optional
+  isDefault: true, // optional
+  metadata: { brand: 'acme' }, // optional
+});
+
+const envelope = await client.createEnvelope({
+  requesterName: 'John Doe',
+  brandingId: branding.id,
+  documents: [
+    {
+      sourceDocumentId: 'DOCUMENT_ID',
+      name: 'Employment Agreement',
+      recipients: [{ email: 'anna@example.com', name: 'Anna Smith' }],
+    },
+  ],
+});
+
+const { brandings } = await client.listBrandings();
+const fetched = await client.getBranding({ id: branding.id });
+
+// Only the fields you pass change. Pass a new `logo` to replace the image.
+const updated = await client.updateBranding({
+  id: branding.id,
+  name: 'Acme',
+  primaryColor: null, // removes the colour
+});
+
+await client.deleteBranding({ id: branding.id });
+```
+
+- The logo must be a PNG or JPG file of 200 KB or less. Its width and its height can be up to 2000 pixels each.
+- `primaryColor` is a hex value such as `#0055d4` and must be dark enough for white text.
+- The default branding is used for every envelope that is created without a `brandingId`. Pass `brandingId: null` to create an envelope with no branding.
+- A change to a branding applies to every envelope that uses it, including envelopes that were already sent. The address of a replaced logo keeps working. The ending of `logoUrl` follows the file type, so it changes when a PNG is replaced with a JPG. The new image can take up to 10 minutes to appear. When a branding is deleted, those envelopes show the PDFGate logo and colours again.
 
 ---
 

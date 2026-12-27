@@ -1,6 +1,7 @@
 import { DocumentFieldType, PdfStandardFont, WebhookEventType } from './enums.js';
 import {
   EmbedLinkResponse,
+  PdfGateBranding,
   PdfGateDocument,
   PdfGateEnvelope,
   PdfGateRecipient,
@@ -210,6 +211,28 @@ export type EnvelopeRecipient = {
    * signing link and `false` for embedded and automatic signing recipients.
    */
   sendSignedCopy?: boolean;
+  /**
+   * Subject of the signature request email for this recipient only, on one
+   * line and up to 200 characters. It overrides the envelope's
+   * `requestSubject` and the default subject.
+   */
+  requestSubject?: string;
+  /**
+   * Message of the signature request email for this recipient only, as plain
+   * text of up to 2,000 characters. It overrides the envelope's `requestNote`
+   * and the default text.
+   */
+  requestNote?: string;
+};
+
+/**
+ * A person who does not sign and receives the signed documents of the
+ * envelope by email.
+ */
+export type EnvelopeViewer = {
+  /** Email of the viewer. It cannot be the email of a recipient of the envelope. */
+  email: string;
+  name: string;
 };
 
 export type EnvelopeDocument = {
@@ -227,6 +250,29 @@ export type CreateEnvelopeParams = {
    * (min 1, max 90). Defaults to the account's envelope expiration setting.
    */
   expiresInDays?: number;
+  /**
+   * ID of the branding shown in the signing emails, on the signing page and
+   * in the audit log. When omitted, the default branding of the account is
+   * used. Pass `null` to use no branding.
+   */
+  brandingId?: string | null;
+  /**
+   * Subject of the signature request email, on one line and up to 200
+   * characters. The placeholders `{{documentName}}`, `{{recipientName}}` and
+   * `{{requesterName}}` are replaced when the email is sent.
+   */
+  requestSubject?: string;
+  /**
+   * Message of the signature request email, as plain text of up to 2,000
+   * characters. Line breaks are kept and the same placeholders as in
+   * `requestSubject` can be used. It replaces the default text of the email.
+   */
+  requestNote?: string;
+  /**
+   * Up to 10 people who do not sign and receive the signed documents by
+   * email. Viewers cannot be changed after the envelope is created.
+   */
+  viewers?: EnvelopeViewer[];
 };
 
 export type CreateEnvelopeResponse = PdfGateEnvelope;
@@ -288,6 +334,61 @@ export type ChangeEnvelopeRecipientParams = {
 };
 
 export type ChangeEnvelopeRecipientResponse = PdfGateEnvelope;
+
+export type CreateBrandingParams = {
+  /** Name of the branding, up to 100 characters. */
+  name: string;
+  /**
+   * The logo image, as a PNG or JPG file of 200 KB or less. Its width and its
+   * height can be up to 2000 pixels each.
+   */
+  logo: FileParam;
+  /**
+   * Colour of the buttons and links, as a hex value such as `#0055d4`. It
+   * must be dark enough for white text.
+   */
+  primaryColor?: string;
+  /** Makes this the default branding of the account, in place of the previous one. */
+  isDefault?: boolean;
+  metadata?: object;
+};
+
+export type CreateBrandingResponse = PdfGateBranding;
+
+export type ListBrandingsResponse = {
+  brandings: PdfGateBranding[];
+};
+
+export type GetBrandingParams = {
+  id: string;
+};
+
+export type GetBrandingResponse = PdfGateBranding;
+
+export type UpdateBrandingParams = {
+  id: string;
+  name?: string;
+  /**
+   * New logo image, as a PNG or JPG file. The earlier `logoUrl` keeps working.
+   * Its ending follows the file type, so it changes when a PNG is replaced
+   * with a JPG.
+   */
+  logo?: FileParam;
+  /** New colour as a hex value such as `#0055d4`. Pass `null` to remove the colour. */
+  primaryColor?: string | null;
+  /** `true` makes this the default branding, `false` removes the mark from it. */
+  isDefault?: boolean;
+  /** Replaces the stored metadata as a whole. */
+  metadata?: object;
+};
+
+export type UpdateBrandingResponse = PdfGateBranding;
+
+export type DeleteBrandingParams = {
+  id: string;
+};
+
+export type DeleteBrandingResponse = void;
 
 export type CreateRecipientParams = {
   /** Recipient email. Stored lowercased and cannot be changed later. */
