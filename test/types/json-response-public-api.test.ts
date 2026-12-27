@@ -1,7 +1,10 @@
 import PdfGate, { DocumentFieldType, verifySignature, WebhookEventType } from '../../src/index.js';
 import {
   EmbedLinkResponse,
+  EnvelopeViewerResponse,
+  ListBrandingsResponse,
   ListRecipientsResponse,
+  PdfGateBranding,
   PdfGateDocument,
   PdfGateEnvelope,
   PdfGateRecipient,
@@ -104,6 +107,59 @@ const changeEnvelopeRecipientOnDocumentsPromise: Promise<PdfGateEnvelope> =
     newRecipientId: 'rec_2',
   });
 const recipientChangedEventType: WebhookEventType = WebhookEventType.ENVELOPE_RECIPIENT_CHANGED;
+const brandedEnvelopePromise: Promise<PdfGateEnvelope> = client.createEnvelope({
+  requesterName: 'Sales',
+  brandingId: 'brand_1',
+  requestSubject: 'Please sign {{documentName}}',
+  requestNote: 'Hi {{recipientName}}',
+  viewers: [{ email: 'viewer@example.com', name: 'Vera Viewer' }],
+  documents: [
+    {
+      sourceDocumentId: 'doc_1',
+      name: 'Agreement',
+      recipients: [
+        {
+          email: 'anna@example.com',
+          name: 'Anna Smith',
+          requestSubject: 'For Anna only',
+          requestNote: 'Anna, this one is yours.',
+        },
+      ],
+    },
+  ],
+});
+const noBrandingEnvelopePromise: Promise<PdfGateEnvelope> = client.createEnvelope({
+  requesterName: 'Sales',
+  brandingId: null,
+  documents: [],
+});
+const envelopeViewers = (envelope: PdfGateEnvelope): EnvelopeViewerResponse[] | undefined =>
+  envelope.viewers;
+const envelopeBrandingId = (envelope: PdfGateEnvelope): string | undefined => envelope.brandingId;
+const recipientRequestSubject = (envelope: PdfGateEnvelope): string | undefined =>
+  envelope.documents[0].recipients[0].requestSubject;
+const createBrandingPromise: Promise<PdfGateBranding> = client.createBranding({
+  name: 'Acme Corp',
+  logo: { name: 'logo.png', data: Buffer.from('') },
+  primaryColor: '#0055d4',
+  isDefault: true,
+  metadata: { brand: 'acme' },
+});
+const listBrandingsPromise: Promise<ListBrandingsResponse> = client.listBrandings();
+const getBrandingPromise: Promise<PdfGateBranding> = client.getBranding({ id: 'brand_1' });
+const updateBrandingPromise: Promise<PdfGateBranding> = client.updateBranding({
+  id: 'brand_1',
+  name: 'Acme',
+  primaryColor: null,
+  isDefault: false,
+});
+const replaceBrandingLogoPromise: Promise<PdfGateBranding> = client.updateBranding({
+  id: 'brand_1',
+  logo: { name: 'logo.jpg', data: Buffer.from('') },
+});
+const deleteBrandingPromise: Promise<void> = client.deleteBranding({ id: 'brand_1' });
+// @ts-expect-error a branding needs a logo
+const brandingWithoutLogoPromise = client.createBranding({ name: 'Acme Corp' });
 const createRecipientPromise: Promise<PdfGateRecipient> = client.createRecipient({
   email: 'anna@example.com',
   name: 'Anna Smith',
@@ -153,6 +209,18 @@ void createEmbedLinkPromise;
 void changeEnvelopeRecipientPromise;
 void changeEnvelopeRecipientOnDocumentsPromise;
 void recipientChangedEventType;
+void brandedEnvelopePromise;
+void noBrandingEnvelopePromise;
+void envelopeViewers;
+void envelopeBrandingId;
+void recipientRequestSubject;
+void createBrandingPromise;
+void listBrandingsPromise;
+void getBrandingPromise;
+void updateBrandingPromise;
+void replaceBrandingLogoPromise;
+void deleteBrandingPromise;
+void brandingWithoutLogoPromise;
 void createRecipientPromise;
 void listRecipientsPromise;
 void deleteRecipientPromise;

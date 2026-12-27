@@ -95,7 +95,13 @@ export class HttpClient {
     );
   }
 
-  async post<T>(path: string, body?: any, contentType?: ContentType, timeout?: number): Promise<T> {
+  async post<T>(
+    path: string,
+    body?: any,
+    contentType?: ContentType,
+    timeout?: number,
+    nullableKeys?: string[]
+  ): Promise<T> {
     const url = new URL(this.config.apiUrl + path);
 
     return this.request<T>({
@@ -104,17 +110,26 @@ export class HttpClient {
       contentType,
       timeout,
       body,
+      nullableKeys,
     });
   }
 
-  async patch<T>(path: string, body?: any, timeout?: number): Promise<T> {
+  async patch<T>(
+    path: string,
+    body?: any,
+    timeout?: number,
+    contentType?: ContentType,
+    nullableKeys?: string[]
+  ): Promise<T> {
     const url = new URL(this.config.apiUrl + path);
 
     return this.request<T>({
       method: 'PATCH',
       baseUrl: url,
+      contentType,
       timeout,
       body,
+      nullableKeys,
     });
   }
 
@@ -134,6 +149,12 @@ export class HttpClient {
     };
 
     const sanitizedBody = this.sanitizePayload(params.body);
+    // `null` has a meaning of its own for these fields, so it is sent
+    for (const key of params.nullableKeys ?? []) {
+      if (sanitizedBody && params.body?.[key] === null) {
+        sanitizedBody[key] = null;
+      }
+    }
     let data: any;
     if (params.contentType === 'multipart/form-data') {
       data = this.generateFormData(sanitizedBody);

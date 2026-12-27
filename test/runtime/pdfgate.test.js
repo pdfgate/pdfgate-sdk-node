@@ -607,6 +607,362 @@ test('WebhookEventType exposes the envelope recipient changed event', () => {
   assert.equal(PdfGate.WebhookEventType.ENVELOPE_RECIPIENT_CHANGED, 'envelope.recipient.changed');
 });
 
+const MOCK_BRANDING = {
+  id: 'brand_123',
+  name: 'Acme Corp',
+  isDefault: true,
+  logoUrl: 'https://api.pdfgate.com/branding/logo/key.png',
+  logoWidth: 480,
+  logoHeight: 120,
+  primaryColor: '#0055d4',
+  metadata: { brand: 'acme' },
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-02T00:00:00.000Z',
+};
+
+function mockEnvelopeResponse(extra = {}) {
+  return {
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      id: 'env_123',
+      status: 'created',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      documents: [],
+      ...extra,
+    }),
+  };
+}
+
+test('createEnvelope forwards the branding, the email subject and note and the viewers, and surfaces them in the response', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id: 'env_123',
+        status: 'created',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        brandingId: 'brand_123',
+        requestSubject: 'Please sign {{documentName}}',
+        requestNote: 'Hi {{recipientName}},\nplease sign.',
+        viewers: [
+          {
+            email: 'viewer@example.com',
+            name: 'Vera Viewer',
+            previewLink: 'https://sign.pdfgate.com/preview/token',
+          },
+        ],
+        documents: [
+          {
+            sourceDocumentId: 'doc_123',
+            status: 'pending',
+            recipients: [
+              {
+                email: 'anna@example.com',
+                status: 'pending',
+                requestSubject: 'For Anna only',
+                requestNote: 'Anna, this one is yours.',
+                fields: [],
+              },
+            ],
+          },
+        ],
+      }),
+    },
+    async (getRequest) => {
+      const response = await client.createEnvelope({
+        requesterName: 'Sales',
+        brandingId: 'brand_123',
+        requestSubject: 'Please sign {{documentName}}',
+        requestNote: 'Hi {{recipientName}},\nplease sign.',
+        viewers: [{ email: 'viewer@example.com', name: 'Vera Viewer' }],
+        documents: [
+          {
+            sourceDocumentId: 'doc_123',
+            name: 'Agreement',
+            recipients: [
+              {
+                email: 'anna@example.com',
+                name: 'Anna Smith',
+                requestSubject: 'For Anna only',
+                requestNote: 'Anna, this one is yours.',
+              },
+            ],
+          },
+        ],
+      });
+
+      capturedRequest = getRequest();
+      assert.equal(response.brandingId, 'brand_123');
+      assert.equal(response.requestSubject, 'Please sign {{documentName}}');
+      assert.equal(response.requestNote, 'Hi {{recipientName}},\nplease sign.');
+      assert.deepEqual(response.viewers, [
+        {
+          email: 'viewer@example.com',
+          name: 'Vera Viewer',
+          previewLink: 'https://sign.pdfgate.com/preview/token',
+        },
+      ]);
+      assert.equal(response.documents[0].recipients[0].requestSubject, 'For Anna only');
+      assert.equal(response.documents[0].recipients[0].requestNote, 'Anna, this one is yours.');
+    }
+  );
+
+  const requestBody = JSON.parse(capturedRequest.writtenBody());
+  assert.equal(capturedRequest.options.path, '/envelope');
+  assert.deepEqual(requestBody, {
+    requesterName: 'Sales',
+    brandingId: 'brand_123',
+    requestSubject: 'Please sign {{documentName}}',
+    requestNote: 'Hi {{recipientName}},\nplease sign.',
+    viewers: [{ email: 'viewer@example.com', name: 'Vera Viewer' }],
+    documents: [
+      {
+        sourceDocumentId: 'doc_123',
+        name: 'Agreement',
+        recipients: [
+          {
+            email: 'anna@example.com',
+            name: 'Anna Smith',
+            requestSubject: 'For Anna only',
+            requestNote: 'Anna, this one is yours.',
+          },
+        ],
+      },
+    ],
+  });
+});
+
+test('createEnvelope sends brandingId null to ask for no branding', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(mockEnvelopeResponse(), async (getRequest) => {
+    const response = await client.createEnvelope({
+      requesterName: 'Sales',
+      brandingId: null,
+      metadata: null,
+      documents: [],
+    });
+
+    capturedRequest = getRequest();
+    assert.equal(response.brandingId, undefined);
+  });
+
+  const requestBody = JSON.parse(capturedRequest.writtenBody());
+  assert.deepEqual(requestBody, { requesterName: 'Sales', brandingId: null, documents: [] });
+});
+
+test('createEnvelope leaves brandingId out of the body when it is not given', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(mockEnvelopeResponse(), async (getRequest) => {
+    await client.createEnvelope({ requesterName: 'Sales', brandingId: undefined, documents: [] });
+    capturedRequest = getRequest();
+  });
+
+  const requestBody = JSON.parse(capturedRequest.writtenBody());
+  assert.deepEqual(requestBody, { requesterName: 'Sales', documents: [] });
+});
+
+test('createBranding posts the logo and the fields as multipart form data and returns the typed response', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    { headers: { 'content-type': 'application/json' }, body: JSON.stringify(MOCK_BRANDING) },
+    async (getRequest) => {
+      const response = await client.createBranding({
+        name: 'Acme Corp',
+        logo: { name: 'logo.png', data: Buffer.from('PNGDATA') },
+        primaryColor: '#0055d4',
+        isDefault: true,
+        metadata: { brand: 'acme' },
+      });
+
+      capturedRequest = getRequest();
+      assert.equal(response.id, 'brand_123');
+      assert.equal(response.isDefault, true);
+      assert.equal(response.logoWidth, 480);
+      assert.equal(response.primaryColor, '#0055d4');
+      assert.deepEqual(response.metadata, { brand: 'acme' });
+      assert.ok(response.createdAt instanceof Date);
+      assert.ok(response.updatedAt instanceof Date);
+    }
+  );
+
+  const body = capturedRequest.writtenBody();
+  assert.equal(capturedRequest.options.method, 'POST');
+  assert.equal(capturedRequest.options.path, '/branding');
+  assert.match(capturedRequest.options.headers['Content-Type'], /^multipart\/form-data; boundary=/);
+  assert.match(
+    body,
+    /name="logo"; filename="logo\.png"\r\nContent-Type: image\/png\r\n\r\nPNGDATA\r\n/
+  );
+  assert.match(body, /name="name"\r\n\r\nAcme Corp\r\n/);
+  assert.match(body, /name="primaryColor"\r\n\r\n#0055d4\r\n/);
+  assert.match(body, /name="isDefault"\r\n\r\ntrue\r\n/);
+  assert.match(body, /name="metadata"\r\n\r\n\{"brand":"acme"\}\r\n/);
+});
+
+test('createBranding sends a JPG logo with its content type and leaves optional fields out', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    { headers: { 'content-type': 'application/json' }, body: JSON.stringify(MOCK_BRANDING) },
+    async (getRequest) => {
+      await client.createBranding({
+        name: 'Acme Corp',
+        logo: { name: 'logo.jpg', data: Buffer.from('JPGDATA') },
+      });
+      capturedRequest = getRequest();
+    }
+  );
+
+  const body = capturedRequest.writtenBody();
+  assert.match(body, /filename="logo\.jpg"\r\nContent-Type: image\/jpeg\r\n/);
+  assert.doesNotMatch(body, /name="primaryColor"/);
+  assert.doesNotMatch(body, /name="isDefault"/);
+  assert.doesNotMatch(body, /name="metadata"/);
+});
+
+test('listBrandings fetches the brandings of the account', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ brandings: [MOCK_BRANDING] }),
+    },
+    async (getRequest) => {
+      const response = await client.listBrandings();
+
+      capturedRequest = getRequest();
+      assert.equal(response.brandings.length, 1);
+      assert.equal(response.brandings[0].id, 'brand_123');
+      assert.ok(response.brandings[0].createdAt instanceof Date);
+    }
+  );
+
+  assert.equal(capturedRequest.options.method, 'GET');
+  assert.equal(capturedRequest.options.path, '/brandings');
+  assert.equal(capturedRequest.writtenBody(), '');
+});
+
+test('getBranding fetches the branding by id', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    { headers: { 'content-type': 'application/json' }, body: JSON.stringify(MOCK_BRANDING) },
+    async (getRequest) => {
+      const response = await client.getBranding({ id: 'brand_123' });
+
+      capturedRequest = getRequest();
+      assert.equal(response.name, 'Acme Corp');
+      assert.equal(response.logoUrl, 'https://api.pdfgate.com/branding/logo/key.png');
+    }
+  );
+
+  assert.equal(capturedRequest.options.method, 'GET');
+  assert.equal(capturedRequest.options.path, '/branding/brand_123');
+  assert.equal(capturedRequest.writtenBody(), '');
+});
+
+test('updateBranding sends a JSON PATCH with only the given fields', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    { headers: { 'content-type': 'application/json' }, body: JSON.stringify(MOCK_BRANDING) },
+    async (getRequest) => {
+      const response = await client.updateBranding({
+        id: 'brand_123',
+        name: 'Acme Corp',
+        isDefault: false,
+        metadata: { brand: 'acme' },
+      });
+
+      capturedRequest = getRequest();
+      assert.equal(response.id, 'brand_123');
+    }
+  );
+
+  assert.equal(capturedRequest.options.method, 'PATCH');
+  assert.equal(capturedRequest.options.path, '/branding/brand_123');
+  assert.equal(capturedRequest.options.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(capturedRequest.writtenBody()), {
+    name: 'Acme Corp',
+    isDefault: false,
+    metadata: { brand: 'acme' },
+  });
+});
+
+test('updateBranding sends primaryColor null to remove the colour', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    { headers: { 'content-type': 'application/json' }, body: JSON.stringify(MOCK_BRANDING) },
+    async (getRequest) => {
+      await client.updateBranding({ id: 'brand_123', primaryColor: null, name: null });
+      capturedRequest = getRequest();
+    }
+  );
+
+  assert.deepEqual(JSON.parse(capturedRequest.writtenBody()), { primaryColor: null });
+});
+
+test('updateBranding with a logo sends multipart form data, with an empty colour to remove it', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    { headers: { 'content-type': 'application/json' }, body: JSON.stringify(MOCK_BRANDING) },
+    async (getRequest) => {
+      await client.updateBranding({
+        id: 'brand_123',
+        logo: { name: 'new-logo.jpeg', data: Buffer.from('NEWLOGO') },
+        primaryColor: null,
+        isDefault: false,
+      });
+      capturedRequest = getRequest();
+    }
+  );
+
+  const body = capturedRequest.writtenBody();
+  assert.equal(capturedRequest.options.method, 'PATCH');
+  assert.equal(capturedRequest.options.path, '/branding/brand_123');
+  assert.match(capturedRequest.options.headers['Content-Type'], /^multipart\/form-data; boundary=/);
+  assert.match(
+    body,
+    /name="logo"; filename="new-logo\.jpeg"\r\nContent-Type: image\/jpeg\r\n\r\nNEWLOGO\r\n/
+  );
+  assert.match(body, /name="primaryColor"\r\n\r\n\r\n/);
+  assert.match(body, /name="isDefault"\r\n\r\nfalse\r\n/);
+  assert.doesNotMatch(body, /name="name"/);
+});
+
+test('deleteBranding sends a DELETE request to the branding endpoint', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse({ statusCode: 204 }, async (getRequest) => {
+    const response = await client.deleteBranding({ id: 'brand_123' });
+    capturedRequest = getRequest();
+    assert.equal(response, undefined);
+  });
+
+  assert.equal(capturedRequest.options.method, 'DELETE');
+  assert.equal(capturedRequest.options.path, '/branding/brand_123');
+  assert.equal(capturedRequest.writtenBody(), '');
+});
+
 test('createRecipient posts the recipient to the recipient endpoint and returns the typed response', async () => {
   const client = new PdfGate('test_api_key');
   let capturedRequest = null;

@@ -108,6 +108,10 @@ export interface EnvelopeRecipientResponse {
   fields: EnvelopeFieldResponse[];
   signingLink?: string;
   previewLink?: string;
+  /** Subject of the signature request email set for this recipient only. */
+  requestSubject?: string;
+  /** Message of the signature request email set for this recipient only. */
+  requestNote?: string;
 }
 
 export interface EnvelopeDocumentResponse {
@@ -131,6 +135,47 @@ export interface PdfGateEnvelope {
   voidedAt?: Date;
   voidReason?: string;
   metadata?: object;
+  /** ID of the branding of the envelope. Absent when it has none. */
+  brandingId?: string;
+  /** Subject of the signature request email set on the envelope, with its placeholders. */
+  requestSubject?: string;
+  /** Message of the signature request email set on the envelope, with its placeholders. */
+  requestNote?: string;
+  /** The viewers of the envelope. Absent when it has none. */
+  viewers?: EnvelopeViewerResponse[];
+}
+
+export interface EnvelopeViewerResponse {
+  email: string;
+  name: string;
+  /**
+   * Link to the signed documents and audit logs of the envelope. Present once
+   * a document is completed, and replaced by a new link each time another
+   * document is completed.
+   */
+  previewLink?: string;
+}
+
+/**
+ * A logo and an optional colour shown in the signing emails, on the signing
+ * page and in the audit log of an envelope, in place of the PDFGate ones.
+ */
+export interface PdfGateBranding {
+  id: string;
+  name: string;
+  /** Whether this is the default branding of the account. */
+  isDefault: boolean;
+  /** Public address of the logo image. */
+  logoUrl: string;
+  /** Width of the logo in pixels. */
+  logoWidth: number;
+  /** Height of the logo in pixels. */
+  logoHeight: number;
+  /** Colour of the buttons and links as a hex value. Absent when none is set. */
+  primaryColor?: string;
+  metadata?: object;
+  createdAt: Date;
+  updatedAt?: Date;
 }
 
 export interface PdfGateRecipient {
