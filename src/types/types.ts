@@ -5,6 +5,8 @@ import {
   PdfGateDocument,
   PdfGateEnvelope,
   PdfGateRecipient,
+  PdfGateSigningTemplate,
+  SigningTemplatePagination,
   WebhookResponse,
 } from './interfaces.js';
 
@@ -334,6 +336,91 @@ export type ChangeEnvelopeRecipientParams = {
 };
 
 export type ChangeEnvelopeRecipientResponse = PdfGateEnvelope;
+
+/** A stored document that a signing template takes a copy of. */
+export type SigningTemplateDocument = {
+  /**
+   * ID of a stored document with fillable fields. The template gets its own
+   * copy of the document and of its fields.
+   */
+  sourceDocumentId: string;
+  /** Name of the document inside the signing template and its envelopes. */
+  name: string;
+};
+
+export type CreateSigningTemplateParams = {
+  name: string;
+  documents: SigningTemplateDocument[];
+  metadata?: object;
+};
+
+export type CreateSigningTemplateResponse = PdfGateSigningTemplate;
+
+export type ListSigningTemplatesParams = {
+  /** Page to return, starting from 1. Defaults to 1. */
+  page?: number;
+  /** Signing templates per page, from 1 to 100. Defaults to 20. */
+  limit?: number;
+};
+
+export type ListSigningTemplatesResponse = {
+  signingTemplates: PdfGateSigningTemplate[];
+  pagination: SigningTemplatePagination;
+};
+
+export type GetSigningTemplateParams = {
+  id: string;
+};
+
+export type GetSigningTemplateResponse = PdfGateSigningTemplate;
+
+export type UpdateSigningTemplateParams = {
+  id: string;
+  name?: string;
+  /** Replaces the stored metadata as a whole. */
+  metadata?: object;
+  /**
+   * Replaces every document of the template with new copies. Each new
+   * document gets a new `documentId`.
+   */
+  documents?: SigningTemplateDocument[];
+};
+
+export type UpdateSigningTemplateResponse = PdfGateSigningTemplate;
+
+export type DeleteSigningTemplateParams = {
+  id: string;
+};
+
+export type DeleteSigningTemplateResponse = void;
+
+/** A recipient of an envelope created from a signing template. */
+export type SigningTemplateEnvelopeRecipient = Omit<EnvelopeRecipient, 'role'> & {
+  /** The role of the template document that this recipient takes. */
+  role: string;
+};
+
+export type SigningTemplateEnvelopeDocument = {
+  /** The `documentId` of the document in the signing template. */
+  documentId: string;
+  /** Name of the document in the envelope. Defaults to its name in the template. */
+  name?: string;
+  /** One recipient for each role of the template document. */
+  recipients: SigningTemplateEnvelopeRecipient[];
+};
+
+/**
+ * The parameters of {@link CreateEnvelopeParams}, with the documents named by
+ * the `documentId` they have in the signing template.
+ */
+export type CreateSigningTemplateEnvelopeParams = Omit<CreateEnvelopeParams, 'documents'> & {
+  /** The signing template ID. */
+  id: string;
+  /** Every document of the signing template, each one once. */
+  documents: SigningTemplateEnvelopeDocument[];
+};
+
+export type CreateSigningTemplateEnvelopeResponse = PdfGateEnvelope;
 
 export type CreateBrandingParams = {
   /** Name of the branding, up to 100 characters. */

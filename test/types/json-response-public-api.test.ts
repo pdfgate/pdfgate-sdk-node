@@ -4,10 +4,13 @@ import {
   EnvelopeViewerResponse,
   ListBrandingsResponse,
   ListRecipientsResponse,
+  ListSigningTemplatesResponse,
   PdfGateBranding,
   PdfGateDocument,
   PdfGateEnvelope,
   PdfGateRecipient,
+  PdfGateSigningTemplate,
+  SigningTemplateFieldResponse,
   WebhookEvent,
   WebhookResponse,
 } from '../../src/types/index.js';
@@ -209,6 +212,77 @@ void createEmbedLinkPromise;
 void changeEnvelopeRecipientPromise;
 void changeEnvelopeRecipientOnDocumentsPromise;
 void recipientChangedEventType;
+const createSigningTemplatePromise: Promise<PdfGateSigningTemplate> = client.createSigningTemplate({
+  name: 'Employment contract',
+  documents: [{ sourceDocumentId: 'doc_1', name: 'Contract' }],
+  metadata: { department: 'hr' },
+});
+const listSigningTemplatesPromise: Promise<ListSigningTemplatesResponse> =
+  client.listSigningTemplates();
+const listSigningTemplatesPagePromise: Promise<ListSigningTemplatesResponse> =
+  client.listSigningTemplates({ page: 2, limit: 50 });
+const getSigningTemplatePromise: Promise<PdfGateSigningTemplate> = client.getSigningTemplate({
+  id: 'tpl_1',
+});
+const updateSigningTemplatePromise: Promise<PdfGateSigningTemplate> = client.updateSigningTemplate({
+  id: 'tpl_1',
+  name: 'Employment contract 2026',
+  metadata: { department: 'hr' },
+  documents: [{ sourceDocumentId: 'doc_2', name: 'Contract' }],
+});
+const deleteSigningTemplatePromise: Promise<void> = client.deleteSigningTemplate({ id: 'tpl_1' });
+const templateEnvelopePromise: Promise<PdfGateEnvelope> = client.createSigningTemplateEnvelope({
+  id: 'tpl_1',
+  requesterName: 'John Doe',
+  brandingId: null,
+  requestSubject: 'Please sign {{documentName}}',
+  viewers: [{ email: 'viewer@example.com', name: 'Vera Viewer' }],
+  expiresInDays: 30,
+  documents: [
+    {
+      documentId: 'tdoc_1',
+      recipients: [
+        { role: 'employee', email: 'anna@example.com', name: 'Anna Smith', signingOrder: 1 },
+        { role: 'manager', recipientId: 'rec_1', signingOrder: 2, autoSign: true },
+      ],
+    },
+  ],
+});
+const envelopeTemplateVersion = (envelope: PdfGateEnvelope): number | undefined =>
+  envelope.template?.version;
+const signingTemplateFields = (template: PdfGateSigningTemplate): SigningTemplateFieldResponse[] =>
+  template.documents[0].roles[0].fields;
+const signingTemplateVersion = (template: PdfGateSigningTemplate): number | undefined =>
+  template.version;
+client.createSigningTemplateEnvelope({
+  id: 'tpl_1',
+  requesterName: 'John Doe',
+  documents: [
+    {
+      documentId: 'tdoc_1',
+      // @ts-expect-error a recipient of a template envelope needs a role
+      recipients: [{ email: 'anna@example.com', name: 'Anna Smith' }],
+    },
+  ],
+});
+client.createSigningTemplateEnvelope({
+  id: 'tpl_1',
+  requesterName: 'John Doe',
+  // @ts-expect-error a template envelope names its documents by documentId
+  documents: [{ sourceDocumentId: 'doc_1', name: 'Contract', recipients: [] }],
+});
+// @ts-expect-error a signing template needs documents
+client.createSigningTemplate({ name: 'Employment contract' });
+void createSigningTemplatePromise;
+void listSigningTemplatesPromise;
+void listSigningTemplatesPagePromise;
+void getSigningTemplatePromise;
+void updateSigningTemplatePromise;
+void deleteSigningTemplatePromise;
+void templateEnvelopePromise;
+void envelopeTemplateVersion;
+void signingTemplateFields;
+void signingTemplateVersion;
 void brandedEnvelopePromise;
 void noBrandingEnvelopePromise;
 void envelopeViewers;

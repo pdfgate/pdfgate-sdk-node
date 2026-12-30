@@ -143,6 +143,92 @@ export interface PdfGateEnvelope {
   requestNote?: string;
   /** The viewers of the envelope. Absent when it has none. */
   viewers?: EnvelopeViewerResponse[];
+  /**
+   * The signing template the envelope was created from. Absent when the
+   * envelope was not created from a signing template.
+   */
+  template?: EnvelopeTemplateResponse;
+}
+
+export interface EnvelopeTemplateResponse {
+  /** ID of the signing template. */
+  id: string;
+  /** Version of the signing template when the envelope was created. */
+  version: number;
+}
+
+/** One choice of a select or radio field of a signing template. */
+export interface SigningTemplateFieldOptionResponse {
+  label: string;
+  value?: any;
+  /** Page of a radio button, starting from 1. */
+  page?: number;
+  buttonValue?: string;
+}
+
+/**
+ * A field of a signing template. Everything after `required` is present only
+ * when it is set on the field.
+ */
+export interface SigningTemplateFieldResponse {
+  name: string;
+  type: DocumentFieldType;
+  /** Whether the recipient must fill in the field. */
+  required: boolean;
+  /** Page of the document the field is on, starting from 1. */
+  page?: number;
+  description?: string;
+  /** Date and time format of a date, time or datetime field. */
+  format?: string;
+  maxLength?: number;
+  /** Whether the field is read-only for the recipient. */
+  disabled?: boolean;
+  /** Whether a datetime field is filled in with the date and time of signing. */
+  autoFill?: boolean;
+  checked?: boolean;
+  /** The value the field starts with. */
+  value?: any;
+  options?: SigningTemplateFieldOptionResponse[];
+}
+
+/** A role of a signing template document, with the fields its recipient fills in. */
+export interface SigningTemplateRoleResponse {
+  /** The `role` to send for the recipient who takes this place. */
+  name: string;
+  fields: SigningTemplateFieldResponse[];
+}
+
+export interface SigningTemplateDocumentResponse {
+  /** The ID to send as `documentId` when an envelope is created from the template. */
+  documentId: string;
+  name: string;
+  /** Every role needs one recipient in an envelope created from the template. */
+  roles: SigningTemplateRoleResponse[];
+}
+
+/**
+ * One or more documents with fillable fields and roles, sent for signing more
+ * than once. Each envelope created from it gets its own copy of the documents.
+ */
+export interface PdfGateSigningTemplate {
+  id: string;
+  name: string;
+  /**
+   * Version of the template that the latest envelope was created from. Absent
+   * until the first envelope is created from the template.
+   */
+  version?: number;
+  documents: SigningTemplateDocumentResponse[];
+  metadata?: object;
+  createdAt: Date;
+  updatedAt?: Date;
+}
+
+export interface SigningTemplatePagination {
+  page: number;
+  limit: number;
+  totalRecords: number;
+  totalPages: number;
 }
 
 export interface EnvelopeViewerResponse {
