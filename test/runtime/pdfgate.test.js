@@ -963,6 +963,301 @@ test('deleteBranding sends a DELETE request to the branding endpoint', async () 
   assert.equal(capturedRequest.writtenBody(), '');
 });
 
+const MOCK_SIGNING_TEMPLATE = {
+  id: 'tpl_123',
+  name: 'Employment contract',
+  version: 2,
+  documents: [
+    {
+      documentId: 'tdoc_123',
+      name: 'Contract',
+      roles: [
+        {
+          name: 'employee',
+          fields: [
+            { name: 'employee_name', type: 'text', required: true, page: 1, disabled: false },
+            {
+              name: 'start_date',
+              type: 'date',
+              required: true,
+              page: 1,
+              format: 'dd/mm/yyyy',
+              disabled: false,
+            },
+          ],
+        },
+        {
+          name: 'manager',
+          fields: [{ name: 'manager_signature', type: 'signature', required: true, page: 2 }],
+        },
+      ],
+    },
+  ],
+  metadata: { department: 'hr' },
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-02T00:00:00.000Z',
+};
+
+test('createSigningTemplate posts the name, the documents and the metadata and returns the typed response', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    {
+      statusCode: 201,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(MOCK_SIGNING_TEMPLATE),
+    },
+    async (getRequest) => {
+      const response = await client.createSigningTemplate({
+        name: 'Employment contract',
+        documents: [{ sourceDocumentId: 'doc_123', name: 'Contract' }],
+        metadata: { department: 'hr' },
+      });
+
+      capturedRequest = getRequest();
+      assert.equal(response.id, 'tpl_123');
+      assert.equal(response.version, 2);
+      assert.equal(response.documents[0].documentId, 'tdoc_123');
+      assert.deepEqual(
+        response.documents[0].roles.map((role) => role.name),
+        ['employee', 'manager']
+      );
+      assert.equal(response.documents[0].roles[0].fields[1].format, 'dd/mm/yyyy');
+      assert.ok(response.createdAt instanceof Date);
+      assert.ok(response.updatedAt instanceof Date);
+    }
+  );
+
+  assert.equal(capturedRequest.options.method, 'POST');
+  assert.equal(capturedRequest.options.path, '/signing-template');
+  assert.equal(capturedRequest.options.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(capturedRequest.writtenBody()), {
+    name: 'Employment contract',
+    documents: [{ sourceDocumentId: 'doc_123', name: 'Contract' }],
+    metadata: { department: 'hr' },
+  });
+});
+
+test('listSigningTemplates sends no query string without parameters', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        signingTemplates: [MOCK_SIGNING_TEMPLATE],
+        pagination: { page: 1, limit: 20, totalRecords: 1, totalPages: 1 },
+      }),
+    },
+    async (getRequest) => {
+      const response = await client.listSigningTemplates();
+
+      capturedRequest = getRequest();
+      assert.equal(response.signingTemplates.length, 1);
+      assert.equal(response.signingTemplates[0].id, 'tpl_123');
+      assert.ok(response.signingTemplates[0].createdAt instanceof Date);
+      assert.deepEqual(response.pagination, {
+        page: 1,
+        limit: 20,
+        totalRecords: 1,
+        totalPages: 1,
+      });
+    }
+  );
+
+  assert.equal(capturedRequest.options.method, 'GET');
+  assert.equal(capturedRequest.options.path, '/signing-templates');
+  assert.equal(capturedRequest.writtenBody(), '');
+});
+
+test('listSigningTemplates sends page and limit as query parameters', async () => {
+  const client = new PdfGate('test_api_key');
+  const paths = [];
+
+  for (const params of [{ page: 2, limit: 50 }, { limit: 5 }, { page: 3 }]) {
+    await withMockedHttpsResponse(
+      {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          signingTemplates: [],
+          pagination: { page: 1, limit: 20, totalRecords: 0, totalPages: 0 },
+        }),
+      },
+      async (getRequest) => {
+        await client.listSigningTemplates(params);
+        paths.push(getRequest().options.path);
+      }
+    );
+  }
+
+  assert.deepEqual(paths, [
+    '/signing-templates?page=2&limit=50',
+    '/signing-templates?limit=5',
+    '/signing-templates?page=3',
+  ]);
+});
+
+test('getSigningTemplate fetches the signing template by id', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...MOCK_SIGNING_TEMPLATE, version: undefined, updatedAt: undefined }),
+    },
+    async (getRequest) => {
+      const response = await client.getSigningTemplate({ id: 'tpl_123' });
+
+      capturedRequest = getRequest();
+      assert.equal(response.name, 'Employment contract');
+      assert.equal(response.version, undefined);
+      assert.equal(response.updatedAt, undefined);
+      assert.equal(response.documents[0].roles[1].fields[0].type, 'signature');
+    }
+  );
+
+  assert.equal(capturedRequest.options.method, 'GET');
+  assert.equal(capturedRequest.options.path, '/signing-template/tpl_123');
+  assert.equal(capturedRequest.writtenBody(), '');
+});
+
+test('updateSigningTemplate sends a PATCH with only the given fields', async () => {
+  const client = new PdfGate('test_api_key');
+  const bodies = [];
+  let capturedRequest = null;
+
+  for (const params of [
+    { id: 'tpl_123', name: 'Employment contract 2026' },
+    { id: 'tpl_123', metadata: { department: 'hr', year: '2026' } },
+    { id: 'tpl_123', documents: [{ sourceDocumentId: 'doc_456', name: 'Contract' }] },
+  ]) {
+    await withMockedHttpsResponse(
+      {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(MOCK_SIGNING_TEMPLATE),
+      },
+      async (getRequest) => {
+        const response = await client.updateSigningTemplate(params);
+
+        capturedRequest = getRequest();
+        bodies.push(JSON.parse(capturedRequest.writtenBody()));
+        assert.equal(response.id, 'tpl_123');
+      }
+    );
+  }
+
+  assert.equal(capturedRequest.options.method, 'PATCH');
+  assert.equal(capturedRequest.options.path, '/signing-template/tpl_123');
+  assert.equal(capturedRequest.options.headers['Content-Type'], 'application/json');
+  assert.deepEqual(bodies, [
+    { name: 'Employment contract 2026' },
+    { metadata: { department: 'hr', year: '2026' } },
+    { documents: [{ sourceDocumentId: 'doc_456', name: 'Contract' }] },
+  ]);
+});
+
+test('deleteSigningTemplate sends a DELETE request to the signing template endpoint', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse({ statusCode: 204 }, async (getRequest) => {
+    const response = await client.deleteSigningTemplate({ id: 'tpl_123' });
+    capturedRequest = getRequest();
+    assert.equal(response, undefined);
+  });
+
+  assert.equal(capturedRequest.options.method, 'DELETE');
+  assert.equal(capturedRequest.options.path, '/signing-template/tpl_123');
+  assert.equal(capturedRequest.writtenBody(), '');
+});
+
+test('createSigningTemplateEnvelope posts the envelope without the template id in the body and surfaces the template', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(
+    mockEnvelopeResponse({ template: { id: 'tpl_123', version: 2 } }),
+    async (getRequest) => {
+      const response = await client.createSigningTemplateEnvelope({
+        id: 'tpl_123',
+        requesterName: 'John Doe',
+        requestSubject: 'Please sign {{documentName}}',
+        viewers: [{ email: 'vera@example.com', name: 'Vera Viewer' }],
+        metadata: { customerId: 'cus_123' },
+        documents: [
+          {
+            documentId: 'tdoc_123',
+            name: 'Contract for Anna',
+            recipients: [
+              { role: 'employee', email: 'anna@example.com', name: 'Anna Smith', signingOrder: 1 },
+              { role: 'manager', recipientId: 'rec_123', signingOrder: 2, autoSign: true },
+            ],
+          },
+        ],
+      });
+
+      capturedRequest = getRequest();
+      assert.equal(response.id, 'env_123');
+      assert.equal(response.status, 'created');
+      assert.deepEqual(response.template, { id: 'tpl_123', version: 2 });
+    }
+  );
+
+  assert.equal(capturedRequest.options.method, 'POST');
+  assert.equal(capturedRequest.options.path, '/signing-template/tpl_123/envelope');
+  assert.equal(capturedRequest.options.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(capturedRequest.writtenBody()), {
+    requesterName: 'John Doe',
+    requestSubject: 'Please sign {{documentName}}',
+    viewers: [{ email: 'vera@example.com', name: 'Vera Viewer' }],
+    metadata: { customerId: 'cus_123' },
+    documents: [
+      {
+        documentId: 'tdoc_123',
+        name: 'Contract for Anna',
+        recipients: [
+          { role: 'employee', email: 'anna@example.com', name: 'Anna Smith', signingOrder: 1 },
+          { role: 'manager', recipientId: 'rec_123', signingOrder: 2, autoSign: true },
+        ],
+      },
+    ],
+  });
+});
+
+test('createSigningTemplateEnvelope sends brandingId null to use no branding', async () => {
+  const client = new PdfGate('test_api_key');
+  let capturedRequest = null;
+
+  await withMockedHttpsResponse(mockEnvelopeResponse(), async (getRequest) => {
+    await client.createSigningTemplateEnvelope({
+      id: 'tpl_123',
+      requesterName: 'John Doe',
+      brandingId: null,
+      documents: [
+        { documentId: 'tdoc_123', recipients: [{ role: 'employee', recipientId: 'rec_123' }] },
+      ],
+    });
+    capturedRequest = getRequest();
+  });
+
+  const body = JSON.parse(capturedRequest.writtenBody());
+  assert.equal(body.brandingId, null);
+  assert.ok('brandingId' in body);
+  assert.ok(!('id' in body));
+});
+
+test('an envelope that was not created from a signing template has no template', async () => {
+  const client = new PdfGate('test_api_key');
+
+  await withMockedHttpsResponse(mockEnvelopeResponse(), async () => {
+    const response = await client.getEnvelope({ id: 'env_123' });
+    assert.equal(response.template, undefined);
+  });
+});
+
 test('createRecipient posts the recipient to the recipient endpoint and returns the typed response', async () => {
   const client = new PdfGate('test_api_key');
   let capturedRequest = null;

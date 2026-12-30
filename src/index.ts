@@ -69,11 +69,24 @@ import {
   UploadFileResponse,
   WatermarkPdfRequest,
   WatermarkPdfResponse,
+  CreateSigningTemplateEnvelopeParams,
+  CreateSigningTemplateEnvelopeResponse,
+  CreateSigningTemplateParams,
+  CreateSigningTemplateResponse,
+  DeleteSigningTemplateParams,
+  DeleteSigningTemplateResponse,
+  GetSigningTemplateParams,
+  GetSigningTemplateResponse,
+  ListSigningTemplatesParams,
+  ListSigningTemplatesResponse,
+  UpdateSigningTemplateParams,
+  UpdateSigningTemplateResponse,
 } from './types/types.js';
 import {
   EmbedLinkResponse,
   PdfGateBranding,
   PdfGateRecipient,
+  PdfGateSigningTemplate,
   WebhookResponse,
 } from './types/interfaces.js';
 
@@ -132,6 +145,21 @@ export type {
   RequestRecipientSignatureResponse,
   RemoveRecipientSignatureParams,
   RemoveRecipientSignatureResponse,
+  CreateSigningTemplateEnvelopeParams,
+  CreateSigningTemplateEnvelopeResponse,
+  CreateSigningTemplateParams,
+  CreateSigningTemplateResponse,
+  DeleteSigningTemplateParams,
+  DeleteSigningTemplateResponse,
+  GetSigningTemplateParams,
+  GetSigningTemplateResponse,
+  ListSigningTemplatesParams,
+  ListSigningTemplatesResponse,
+  UpdateSigningTemplateParams,
+  UpdateSigningTemplateResponse,
+  SigningTemplateDocument,
+  SigningTemplateEnvelopeDocument,
+  SigningTemplateEnvelopeRecipient,
 } from './types/types.js';
 
 export type {
@@ -143,7 +171,14 @@ export type {
   EnvelopeDocumentResponse,
   EnvelopeRecipientResponse,
   EnvelopeViewerResponse,
+  EnvelopeTemplateResponse,
   EnvelopeFieldResponse,
+  PdfGateSigningTemplate,
+  SigningTemplateDocumentResponse,
+  SigningTemplateRoleResponse,
+  SigningTemplateFieldResponse,
+  SigningTemplateFieldOptionResponse,
+  SigningTemplatePagination,
   WebhookResponse,
   WebhookEvent,
 } from './types/interfaces.js';
@@ -602,6 +637,158 @@ export default class PdfGate {
   ): Promise<ChangeEnvelopeRecipientResponse> {
     const { id, ...body } = params;
     return this.api.post<PdfGateEnvelope>(`/envelope/${id}/change-recipient`, body);
+  }
+
+  /**
+   * Create a signing template from stored documents with fillable fields.
+   *
+   * **Endpoint:** `POST /signing-template`
+   *
+   * A signing template holds one or more documents with their fields and
+   * roles, and is sent for signing more than once. The template gets its own
+   * copy of each source document, so a later change or deletion of a source
+   * document does not change the template. The roles of a template document
+   * come from the `role` of its fields. A document whose fields have no role
+   * gets one role named `Recipient 1`.
+   *
+   * @see https://pdfgate.com/documentation/signing-template/create
+   *
+   * @param params.name - Name of the signing template.
+   * @param params.documents - The stored documents to copy into the template, each with a `sourceDocumentId` and a `name`.
+   * @param params.metadata - Optional custom key/value metadata.
+   * @returns The created `PdfGateSigningTemplate`.
+   */
+  async createSigningTemplate(
+    params: CreateSigningTemplateParams
+  ): Promise<CreateSigningTemplateResponse> {
+    return this.api.post<PdfGateSigningTemplate>('/signing-template', params);
+  }
+
+  /**
+   * List the signing templates of your account, newest first.
+   *
+   * **Endpoint:** `GET /signing-templates`
+   *
+   * Signing templates built in the dashboard are returned too.
+   *
+   * @see https://pdfgate.com/documentation/signing-template/list
+   *
+   * @param params.page - Page to return, starting from 1. Defaults to 1.
+   * @param params.limit - Signing templates per page, from 1 to 100. Defaults to 20.
+   * @returns An object with the `signingTemplates` of the page and the `pagination`.
+   */
+  listSigningTemplates(
+    params: ListSigningTemplatesParams = {}
+  ): Promise<ListSigningTemplatesResponse> {
+    const query = new URLSearchParams();
+    if (params.page !== undefined && params.page !== null) {
+      query.set('page', String(params.page));
+    }
+    if (params.limit !== undefined && params.limit !== null) {
+      query.set('limit', String(params.limit));
+    }
+    const queryString = query.toString();
+    return this.api.get<ListSigningTemplatesResponse>(
+      `/signing-templates${queryString ? `?${queryString}` : ''}`
+    );
+  }
+
+  /**
+   * Retrieve a signing template by ID, with its documents, the roles of each
+   * document and the fields of each role.
+   *
+   * **Endpoint:** `GET /signing-template/{id}`
+   *
+   * @see https://pdfgate.com/documentation/signing-template/get
+   *
+   * @param params.id - The signing template ID.
+   * @returns The `PdfGateSigningTemplate`.
+   */
+  getSigningTemplate(params: GetSigningTemplateParams): Promise<GetSigningTemplateResponse> {
+    return this.api.get<PdfGateSigningTemplate>(`/signing-template/${params.id}`);
+  }
+
+  /**
+   * Update a signing template. Only the fields you pass change, and at least
+   * one of `name`, `metadata` and `documents` is needed.
+   *
+   * **Endpoint:** `PATCH /signing-template/{id}`
+   *
+   * `metadata` replaces the stored metadata as a whole. `documents` replaces
+   * every document of the template with new copies, and each new document
+   * gets a new `documentId`. Envelopes created before the update keep their
+   * own documents and their template version.
+   *
+   * @see https://pdfgate.com/documentation/signing-template/update
+   *
+   * @param params.id - The signing template ID.
+   * @param params.name - New name of the signing template.
+   * @param params.metadata - Replacement custom key/value metadata.
+   * @param params.documents - The stored documents that replace the documents of the template.
+   * @returns The updated `PdfGateSigningTemplate`.
+   */
+  async updateSigningTemplate(
+    params: UpdateSigningTemplateParams
+  ): Promise<UpdateSigningTemplateResponse> {
+    const { id, ...body } = params;
+    return this.api.patch<PdfGateSigningTemplate>(`/signing-template/${id}`, body);
+  }
+
+  /**
+   * Delete a signing template and the files of its documents.
+   *
+   * **Endpoint:** `DELETE /signing-template/{id}`
+   *
+   * Envelopes created from the template are not affected. Each one has its
+   * own copy of the documents and keeps the ID and the version of the
+   * template.
+   *
+   * @see https://pdfgate.com/documentation/signing-template/delete
+   *
+   * @param params.id - The signing template ID.
+   */
+  async deleteSigningTemplate(
+    params: DeleteSigningTemplateParams
+  ): Promise<DeleteSigningTemplateResponse> {
+    await this.api.delete<void>(`/signing-template/${params.id}`);
+  }
+
+  /**
+   * Create an envelope from a signing template.
+   *
+   * **Endpoint:** `POST /signing-template/{id}/envelope`
+   *
+   * The parameters are the ones of {@link createEnvelope} with one difference.
+   * A document is named with the `documentId` it has in the template, in
+   * place of a `sourceDocumentId`. The request must include every document of
+   * the template, each one once. Every recipient needs a `role` of that
+   * document, and every role needs exactly one recipient. Use
+   * {@link getSigningTemplate} to read the documents and the roles.
+   *
+   * The envelope gets its own copy of every document and is created in the
+   * `created` status. Call {@link sendEnvelope} to send it. The returned
+   * envelope carries `template`, with the ID of the template and the version
+   * it had when the envelope was created.
+   *
+   * @see https://pdfgate.com/documentation/signing-template/create-envelope
+   *
+   * @param params.id - The signing template ID.
+   * @param params.documents - Every document of the template, each with its `documentId` and one recipient for each role.
+   * @param params.requesterName - Name shown to recipients as the sender.
+   * @param params.metadata - Optional custom key/value metadata.
+   * @returns A `PdfGateEnvelope`.
+   */
+  async createSigningTemplateEnvelope(
+    params: CreateSigningTemplateEnvelopeParams
+  ): Promise<CreateSigningTemplateEnvelopeResponse> {
+    const { id, ...body } = params;
+    return this.api.post<PdfGateEnvelope>(
+      `/signing-template/${id}/envelope`,
+      body,
+      undefined,
+      undefined,
+      ['brandingId']
+    );
   }
 
   /**
